@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <title>Consulta API</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="layout">
+        <aside class="sidebar">
+            <h1>
+                <img src="{{ url_for('static', filename='imagens/logoSS.png') }}" alt="Logo">
+                Grupo S&amp;S
+            </h1>
+
+            {% for grupo, itens in menu_lateral.items() %}
+                {% set grupo_id = 'grupo_' ~ loop.index %}
+                <div class="menu-grupo">
+                    <button
+                        type="button"
+                        class="menu-grupo-header"
+                        onclick="toggleGrupo('{{ grupo_id }}', this)"
+                    >
+                        <span>{{ grupo }}</span>
+                        <span class="seta">▾</span>
+                    </button>
+
+                    <div
+                        id="{{ grupo_id }}"
+                        class="menu-grupo-conteudo {% if itens | selectattr('key', 'equalto', endpoint_key) | list | length > 0 %}aberto{% endif %}"
+                    >
+                        <ul class="menu-lista">
+                            {% for item in itens %}
+                                <li>
+                                    <a
+                                        href="{{ url_for('index') }}?endpoint={{ item.key }}"
+                                        class="menu-link {% if item.key == endpoint_key %}ativo{% endif %}"
+                                    >
+                                        {{ item.titulo }}
+                                    </a>
+                                </li>
+                            {% endfor %}
+                        </ul>
+                    </div>
+                </div>
+            {% endfor %}
+        </aside>
+
+        <main class="conteudo">
+            <div class="container">
+                <h1>
+                    <img src="{{ url_for('static', filename='imagens/logoSS.png') }}" alt="Logo">
+                    Consulta API - TCM
+                </h1>
+
+                <form id="form-consulta" method="post" class="card">
+                    <input type="hidden" name="endpoint" value="{{ endpoint_key }}">
+
+                    <div class="campo">
+                        <label>Consulta Selecionada</label>
+                        <input type="text" value="{{ titulo_endpoint }}" disabled>
+                    </div>
+
+                    <div class="grid-filtros">
+                        {% for filtro in filtros_config %}
+                            <div class="campo">
+                                <label for="{{ filtro.name }}">{{ filtro.label }}</label>
+                                <input
+                                    type="text"
+                                    id="{{ filtro.name }}"
+                                    name="{{ filtro.name }}"
+                                    value="{{ filtros_enviados.get(filtro.name, '') }}"
+                                >
+                            </div>
+                        {% endfor %}
+                    </div>
+
+                    <div class="acoes">
+                        <button type="submit">Consultar</button>
+
+                        <a class="btn-secundario" href="{{ url_for('export_csv', endpoint_key=endpoint_key) }}">
+                            Exportar CSV
+                        </a>
+
+                        <a class="btn-secundario" href="{{ url_for('export_excel', endpoint_key=endpoint_key) }}">
+                            Exportar Excel
+                        </a>
+
+                        <a class="btn-limpar" href="{{ url_for('index') }}?endpoint={{ endpoint_key }}">
+                            Limpar filtros
+                        </a>
+                    </div>
+                </form>
+
+                {% if erro %}
+                    <div class="erro">
+                        <strong>Erro:</strong> {{ erro }}
+                    </div>
+                {% endif %}
+
+                {% if dados %}
+                    <div class="resultado-topo">
+                        <h2>Resultado</h2>
+                        <span>{{ total }} registro(s) encontrado(s)</span>
+                    </div>
+
+                    <div class="table-wrapper">
+                        <table>
+                            <thead>
+                                <tr>
+                                    {% for coluna in colunas %}
+                                        <th>{{ labels.get(coluna, coluna) }}</th>
+                                    {% endfor %}
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for linha in dados %}
+                                    <tr>
+                                        {% for coluna in colunas %}
+                                            <td>{{ linha.get(coluna, "") }}</td>
+                                        {% endfor %}
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="paginacao">
+                        {% if endpoint_key == 'agentes_publicos' %}
+                            {% set quantidade_atual = filtros_enviados.get('quantidade', '100') | int %}
+                            {% set deslocamento_atual = filtros_enviados.get('deslocamento', '0') | int %}
+
+                            {% if deslocamento_atual > 0 %}
+                                <form method="get">
+                                    <input type="hidden" name="endpoint" value="{{ endpoint_key }}">
+                                    {% for k, v in filtros_enviados.items() %}
+                                        {% if k != 'deslocamento' %}
+                                            <input type="hidden" name="{{ k }}" value="{{ v }}">
+                                        {% endif %}
+                                    {% endfor %}
+                                    <input type="hidden" name="deslocamento" value="{{ deslocamento_atual - quantidade_atual }}">
+                                    <button type="submit">Anterior</button>
+                                </form>
+                            {% endif %}
+
+                            <span>Página {{ pagina }}</span>
+
+                            {% if dados|length == quantidade_atual %}
+                                <form method="get">
+                                    <input type="hidden" name="endpoint" value="{{ endpoint_key }}">
+                                    {% for k, v in filtros_enviados.items() %}
+                                        {% if k != 'deslocamento' %}
+                                            <input type="hidden" name="{{ k }}" value="{{ v }}">
+                                        {% endif %}
+                                    {% endfor %}
+                                    <input type="hidden" name="deslocamento" value="{{ deslocamento_atual + quantidade_atual }}">
+                                    <button type="submit">Próxima</button>
+                                </form>
+                            {% endif %}
+                        {% else %}
+                            {% if pagina > 1 %}
+                                <form method="get">
+                                    <input type="hidden" name="endpoint" value="{{ endpoint_key }}">
+                                    {% for k, v in filtros_enviados.items() %}
+                                        <input type="hidden" name="{{ k }}" value="{{ v }}">
+                                    {% endfor %}
+                                    <input type="hidden" name="pagina" value="{{ pagina - 1 }}">
+                                    <button type="submit">Anterior</button>
+                                </form>
+                            {% endif %}
+
+                            <span>Página {{ pagina }} de {{ total_paginas }}</span>
+
+                            {% if pagina < total_paginas %}
+                                <form method="get">
+                                    <input type="hidden" name="endpoint" value="{{ endpoint_key }}">
+                                    {% for k, v in filtros_enviados.items() %}
+                                        <input type="hidden" name="{{ k }}" value="{{ v }}">
+                                    {% endfor %}
+                                    <input type="hidden" name="pagina" value="{{ pagina + 1 }}">
+                                    <button type="submit">Próxima</button>
+                                </form>
+                            {% endif %}
+                        {% endif %}
+                    </div>
+                {% endif %}
+            </div>
+        </main>
+    </div>
+
+    <script>
+        function toggleGrupo(grupoId, botao) {
+            const conteudo = document.getElementById(grupoId);
+            conteudo.classList.toggle("aberto");
+            botao.classList.toggle("aberto");
+        }
+
+        window.addEventListener("DOMContentLoaded", function () {
+            const grupos = document.querySelectorAll(".menu-grupo");
+
+            grupos.forEach(function (grupo) {
+                const conteudo = grupo.querySelector(".menu-grupo-conteudo");
+                const botao = grupo.querySelector(".menu-grupo-header");
+
+                if (conteudo.classList.contains("aberto")) {
+                    botao.classList.add("aberto");
+                }
+            });
+        });
+    </script>
+</body>
+</html>

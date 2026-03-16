@@ -1,0 +1,1 @@
+BASE_URL = "https://api-dados-abertos.tce.ce.gov.br"
